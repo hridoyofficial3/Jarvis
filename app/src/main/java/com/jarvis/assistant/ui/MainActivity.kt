@@ -3,16 +3,20 @@ package com.jarvis.assistant.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Button
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.switchmaterial.SwitchMaterial
 import com.jarvis.assistant.R
 import com.jarvis.assistant.ai.LlmClient
 import com.jarvis.assistant.security.PermissionGateManager
@@ -30,79 +34,147 @@ class MainActivity : AppCompatActivity() {
     private lateinit var llmClient: LlmClient
     private lateinit var voiceManager: VoiceManager
 
-    private lateinit var tvLog: TextView
+    private lateinit var jarvisOrbView: JarvisOrbView
+    private lateinit var chatScroll: ScrollView
+    private lateinit var tvResponse: TextView
     private lateinit var tvStatus: TextView
+    private lateinit var tvOrbState: TextView
     private lateinit var etCommand: EditText
-    private lateinit var switchKillSwitch: SwitchMaterial
+    private lateinit var btnMic: ImageButton
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.parseColor("#050507")
+
         setContentView(R.layout.activity_main)
 
         prefs = SecurePrefsManager(this)
         gate = PermissionGateManager(prefs)
         llmClient = LlmClient(prefs)
 
-        tvLog = findViewById(R.id.tvLog)
+        jarvisOrbView = findViewById(R.id.jarvisOrbView)
+        chatScroll = findViewById(R.id.chatScroll)
+        tvResponse = findViewById(R.id.tvResponse)
         tvStatus = findViewById(R.id.tvStatus)
+        tvOrbState = findViewById(R.id.tvOrbState)
         etCommand = findViewById(R.id.etCommand)
-        switchKillSwitch = findViewById(R.id.switchKillSwitch)
+        btnMic = findViewById(R.id.btnMic)
 
-        voiceManager = VoiceManager(this, prefs) { recognizedText ->
-            etCommand.setText(recognizedText)
-            executeUserDirective(recognizedText)
-        }
+        voiceManager = VoiceManager(
+            context = this,
+            prefs = prefs,
+            onSpeechResult = { recognizedText ->
+                etCommand.setText("")
+                executeUserDirective(recognizedText)
+            },
+            onRmsChanged = { rmsDb ->
+                jarvisOrbView.updateVoiceLevel(rmsDb)
+            },
+            onListeningStateChanged = { isListening ->
+                runOnUiThread {
+                    if (isListening) {
+                        tvOrbState.text = "জারভিস শুনছে..."
+                        tvOrbState.setTextColor(Color.parseColor("#FFD166"))
+                    } else {
+                        jarvisOrbView.resetVoiceLevel()
+                        tvOrbState.text = "জারভিস সক্রিয় • কথা বলতে অরব বা মাইক চাপুন"
+                        tvOrbState.setTextColor(Color.parseColor("#94A3B8"))
+                    }
+                }
+            }
+        )
 
-        switchKillSwitch.isChecked = prefs.isKillSwitchEnabled()
         updateStatusText()
 
-        switchKillSwitch.setOnCheckedChangeListener { _, isChecked ->
-            prefs.setKillSwitch(isChecked)
-            if (isChecked) voiceManager.stopSpeaking()
-            updateStatusText()
+        // স্ট্যাটাস টেক্সটে ট্যাপ করলে Accessibility সেটিংস খুলবে (যদি চালু না থাকে)
+        tvStatus.setOnClickListener {
+            if (JarvisAccessibilityService.instance == null) {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
         }
 
-        findViewById<Button>(R.id.btnSettings).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+        // Settings বাটনে ট্যাপ করলে Settings খুলবে, লং-প্রেস করলে Notification Listener খুলবে
+        findViewById<ImageButton>(R.id.btnSettings).apply {
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+            }
+            setOnLongClickListener {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                true
+            }
         }
 
-        findViewById<Button>(R.id.btnAccessibility).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
+        // মাইক বাটনে বা মাঝখানের গোল্ডেন অরবে ট্যাপ করলে ভয়েস শোনা শুরু হবে
+        val triggerVoice = View.OnClickListener { startVoiceInputWithPermission() }
+        btnMic.setOnClickListener(triggerVoice)
+        jarvisOrbView.setOnClickListener(triggerVoice)
 
-        findViewById<Button>(R.id.btnNotification).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-
-        findViewById<Button>(R.id.btnVoice).setOnClickListener {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+        // কীবোর্ডের Send বাটন চাপলে টেক্সট কমান্ড চলবে
+        etCommand.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND) {
+                val cmd = etCommand.text.toString().trim()
+                if (cmd.isNotEmpty()) {
+                    etCommand.setText("")
+                    executeUserDirective(cmd)
+                }
+                true
             } else {
-                voiceManager.startListening()
+                false
             }
         }
+    }
 
-        findViewById<Button>(R.id.btnSend).setOnClickListener {
-            val cmd = etCommand.text.toString().trim()
-            if (cmd.isNotEmpty()) {
-                etCommand.setText("")
-                executeUserDirective(cmd)
-            }
+    override fun onResume() {
+        super.onResume()
+        updateStatusText()
+    }
+
+    private fun startVoiceInputWithPermission() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+        } else {
+            voiceManager.stopSpeaking()
+            voiceManager.startListening()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 101 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            voiceManager.startListening()
         }
     }
 
     private fun updateStatusText() {
-        tvStatus.text = if (prefs.isKillSwitchEnabled()) {
-            "Status: KILL-SWITCH ACTIVE (All AI & Voice Halted)"
-        } else {
-            "Status: Active (Protected by Permission Gate)"
+        when {
+            prefs.isKillSwitchEnabled() -> {
+                tvStatus.text = "● Kill-Switch Active"
+                tvStatus.setTextColor(Color.parseColor("#F87171"))
+            }
+            JarvisAccessibilityService.instance == null -> {
+                tvStatus.text = "● Enable Accessibility"
+                tvStatus.setTextColor(Color.parseColor("#FBBF24"))
+            }
+            else -> {
+                tvStatus.text = "● Active"
+                tvStatus.setTextColor(Color.parseColor("#4ADE80"))
+            }
         }
     }
 
     private fun appendLog(line: String) {
-        tvLog.append("\n$line\n")
+        tvResponse.append("\n\n$line")
+        chatScroll.post {
+            chatScroll.fullScroll(View.FOCUS_DOWN)
+        }
     }
 
     private fun executeUserDirective(userCommand: String) {
@@ -111,14 +183,17 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        appendLog("You: $userCommand")
+        appendLog("তুমি: $userCommand")
+        tvOrbState.text = "জারভিস ভাবছে..."
+
         lifecycleScope.launch {
             val acc = JarvisAccessibilityService.instance
             val screenText = acc?.readOnScreenContent() ?: "Accessibility not enabled."
             val notifText = JarvisNotificationService.getRecentNotifications()
 
             val decision = llmClient.decideAction(userCommand, screenText, notifText)
-            appendLog("Jarvis: ${decision.reply}")
+            appendLog("জারভিস: ${decision.reply}")
+            tvOrbState.text = "জারভিস সক্রিয় • কথা বলতে অরব বা মাইক চাপুন"
             voiceManager.speak(decision.reply)
 
             when (decision.action) {
