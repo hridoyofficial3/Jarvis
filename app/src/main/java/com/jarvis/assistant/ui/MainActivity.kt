@@ -12,6 +12,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -43,12 +44,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvOrbState: TextView
     private lateinit var etCommand: EditText
     private lateinit var btnMic: ImageButton
+    private lateinit var btnVoiceToggle: ImageButton
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.parseColor("#050507")
+        window.navigationBarColor = Color.parseColor("#06070B")
 
         setContentView(R.layout.activity_main)
 
@@ -72,6 +74,7 @@ class MainActivity : AppCompatActivity() {
         tvOrbState = findViewById(R.id.tvOrbState)
         etCommand = findViewById(R.id.etCommand)
         btnMic = findViewById(R.id.btnMic)
+        btnVoiceToggle = findViewById(R.id.btnVoiceToggle)
 
         voiceManager = VoiceManager(
             context = this,
@@ -86,7 +89,7 @@ class MainActivity : AppCompatActivity() {
             onListeningStateChanged = { isListening ->
                 runOnUiThread {
                     if (isListening) {
-                        tvOrbState.text = "জারভিস শুনছে..."
+                        tvOrbState.text = "জারভিস সক্রিয় • শুনছে..."
                         tvOrbState.setTextColor(Color.parseColor("#FFD166"))
                     } else {
                         jarvisOrbView.resetVoiceLevel()
@@ -98,20 +101,29 @@ class MainActivity : AppCompatActivity() {
         )
 
         updateStatusText()
+        updateVoiceToggleIcon()
+
+        val openSettings = View.OnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        findViewById<ImageButton>(R.id.btnMenu).setOnClickListener(openSettings)
+        findViewById<ImageButton>(R.id.btnSettings).setOnClickListener(openSettings)
+
+        btnVoiceToggle.setOnClickListener {
+            val next = !prefs.isTtsEnabled()
+            prefs.setTtsEnabled(next)
+            if (!next) voiceManager.stopSpeaking()
+            updateVoiceToggleIcon()
+            Toast.makeText(this, if (next) "ভয়েস আউটপুট চালু" else "ভয়েস আউটপুট মিউট", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<ImageButton>(R.id.btnAdd).setOnClickListener {
+            executeUserDirective("সর্বশেষ নোটিফিকেশন ও স্ক্রিনের সারসংক্ষেপ বলো")
+        }
 
         tvStatus.setOnClickListener {
             if (JarvisAccessibilityService.instance == null) {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
-        }
-
-        findViewById<ImageButton>(R.id.btnSettings).apply {
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
-            }
-            setOnLongClickListener {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                true
             }
         }
 
@@ -136,6 +148,11 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateStatusText()
+        updateVoiceToggleIcon()
+    }
+
+    private fun updateVoiceToggleIcon() {
+        btnVoiceToggle.alpha = if (prefs.isTtsEnabled()) 1.0f else 0.4f
     }
 
     private fun startVoiceInputWithPermission() {
