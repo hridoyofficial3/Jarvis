@@ -81,15 +81,37 @@ class SecurePrefsManager(context: Context) {
         sharedPreferences.edit().putString("api_entries_json", arr.toString()).apply()
     }
 
+    // TTS / Voice Output
     fun setTtsEnabled(enabled: Boolean) {
         sharedPreferences.edit().putBoolean("tts_enabled", enabled).apply()
     }
 
     fun isTtsEnabled(): Boolean = sharedPreferences.getBoolean("tts_enabled", true)
 
+    fun isVoiceEnabled(): Boolean = isTtsEnabled()
+
+    // Emergency Kill-Switch
     fun setKillSwitchEnabled(enabled: Boolean) {
         sharedPreferences.edit().putBoolean("kill_switch", enabled).apply()
     }
 
     fun isKillSwitchEnabled(): Boolean = sharedPreferences.getBoolean("kill_switch", false)
+
+    // Permission Gate Management
+    fun isTargetAuthorized(key: String): Boolean =
+        sharedPreferences.getBoolean("perm_$key", false)
+
+    fun authorizeTargetPermanently(key: String) {
+        sharedPreferences.edit().putBoolean("perm_$key", true).apply()
+    }
+
+    fun resetAllPermissions() {
+        val editor = sharedPreferences.edit()
+        for (k in sharedPreferences.all.keys) {
+            if (k.startsWith("perm_")) {
+                editor.remove(k)
+            }
+        }
+        editor.apply()
+    }
 }
