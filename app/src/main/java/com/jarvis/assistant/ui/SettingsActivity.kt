@@ -15,14 +15,12 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.jarvis.assistant.R
 import com.jarvis.assistant.ai.LlmClient
-import com.jarvis.assistant.security.PermissionGateManager
 import com.jarvis.assistant.security.SecurePrefsManager
 import com.jarvis.assistant.service.JarvisAccessibilityService
 
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var prefs: SecurePrefsManager
-    private lateinit var gate: PermissionGateManager
     private lateinit var apiListContainer: LinearLayout
     private lateinit var tvAccessibilityStatus: TextView
 
@@ -31,7 +29,6 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_settings)
 
         prefs = SecurePrefsManager(this)
-        gate = PermissionGateManager(prefs)
 
         val etNewApiKey = findViewById<EditText>(R.id.etNewApiKey)
         val etNewModelName = findViewById<EditText>(R.id.etNewModelName)
@@ -76,7 +73,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnResetPermissions).setOnClickListener {
-            gate.resetAllPermissions()
+            prefs.resetAllPermissions()
             Toast.makeText(this, "সব অ্যাপ ও ফাইল পারমিশন রিসেট হয়েছে", Toast.LENGTH_SHORT).show()
         }
 
