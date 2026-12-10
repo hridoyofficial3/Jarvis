@@ -13,7 +13,9 @@ import java.util.Locale
 class VoiceManager(
     private val context: Context,
     private val prefs: SecurePrefsManager,
-    private val onSpeechResult: (String) -> Unit
+    private val onSpeechResult: (String) -> Unit,
+    private val onRmsChanged: ((Float) -> Unit)? = null,
+    private val onListeningStateChanged: ((Boolean) -> Unit)? = null
 ) {
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
@@ -42,15 +44,24 @@ class VoiceManager(
         speechRecognizer?.destroy()
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
             setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onReadyForSpeech(params: Bundle?) {
+                    onListeningStateChanged?.invoke(true)
+                }
                 override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onRmsChanged(rmsdB: Float) {
+                    onRmsChanged?.invoke(rmsdB)
+                }
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onError(error: Int) {}
+                override fun onEndOfSpeech() {
+                    onListeningStateChanged?.invoke(false)
+                }
+                override fun onError(error: Int) {
+                    onListeningStateChanged?.invoke(false)
+                }
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onResults(results: Bundle?) {
+                    onListeningStateChanged?.invoke(false)
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val text = matches?.firstOrNull()
                     if (!text.isNullOrBlank()) onSpeechResult(text)
