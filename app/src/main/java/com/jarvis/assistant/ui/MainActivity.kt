@@ -15,7 +15,9 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.jarvis.assistant.R
 import com.jarvis.assistant.ai.LlmClient
@@ -49,6 +51,15 @@ class MainActivity : AppCompatActivity() {
         window.navigationBarColor = Color.parseColor("#050507")
 
         setContentView(R.layout.activity_main)
+
+        val rootView = findViewById<View>(android.R.id.content)
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val bottomPadding = maxOf(systemBars.bottom, ime.bottom)
+            view.setPadding(systemBars.left, 0, systemBars.right, bottomPadding)
+            insets
+        }
 
         prefs = SecurePrefsManager(this)
         gate = PermissionGateManager(prefs)
@@ -88,14 +99,12 @@ class MainActivity : AppCompatActivity() {
 
         updateStatusText()
 
-        // স্ট্যাটাস টেক্সটে ট্যাপ করলে Accessibility সেটিংস খুলবে (যদি চালু না থাকে)
         tvStatus.setOnClickListener {
             if (JarvisAccessibilityService.instance == null) {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
 
-        // Settings বাটনে ট্যাপ করলে Settings খুলবে, লং-প্রেস করলে Notification Listener খুলবে
         findViewById<ImageButton>(R.id.btnSettings).apply {
             setOnClickListener {
                 startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
@@ -106,12 +115,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // মাইক বাটনে বা মাঝখানের গোল্ডেন অরবে ট্যাপ করলে ভয়েস শোনা শুরু হবে
         val triggerVoice = View.OnClickListener { startVoiceInputWithPermission() }
         btnMic.setOnClickListener(triggerVoice)
         jarvisOrbView.setOnClickListener(triggerVoice)
 
-        // কীবোর্ডের Send বাটন চাপলে টেক্সট কমান্ড চলবে
         etCommand.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEND) {
                 val cmd = etCommand.text.toString().trim()
