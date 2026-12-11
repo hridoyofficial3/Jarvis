@@ -5,11 +5,21 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.text.Editable
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -38,19 +48,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var voiceManager: VoiceManager
 
     private lateinit var jarvisOrbView: JarvisOrbView
+    private lateinit var miniWave: MiniWaveView
     private lateinit var chatScroll: ScrollView
-    private lateinit var tvResponse: TextView
+    private lateinit var chatContainer: LinearLayout
     private lateinit var tvStatus: TextView
     private lateinit var tvOrbState: TextView
     private lateinit var etCommand: EditText
     private lateinit var btnMic: ImageButton
+    private lateinit var btnSend: ImageButton
     private lateinit var btnVoiceToggle: ImageButton
+
+    private var orbState = OrbState.IDLE
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var idleRunnable: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.parseColor("#06070B")
+        window.navigationBarColor = Color.BLACK
 
         setContentView(R.layout.activity_main)
 
@@ -68,12 +84,14 @@ class MainActivity : AppCompatActivity() {
         llmClient = LlmClient(prefs)
 
         jarvisOrbView = findViewById(R.id.jarvisOrbView)
+        miniWave = findViewById(R.id.miniWave)
         chatScroll = findViewById(R.id.chatScroll)
-        tvResponse = findViewById(R.id.tvResponse)
+        chatContainer = findViewById(R.id.chatContainer)
         tvStatus = findViewById(R.id.tvStatus)
         tvOrbState = findViewById(R.id.tvOrbState)
         etCommand = findViewById(R.id.etCommand)
         btnMic = findViewById(R.id.btnMic)
+        btnSend = findViewById(R.id.btnSend)
         btnVoiceToggle = findViewById(R.id.btnVoiceToggle)
 
         voiceManager = VoiceManager(
@@ -85,23 +103,34 @@ class MainActivity : AppCompatActivity() {
             },
             onRmsChanged = { rmsDb ->
                 jarvisOrbView.updateVoiceLevel(rmsDb)
+                miniWave.updateVoiceLevel(rmsDb)
             },
             onListeningStateChanged = { isListening ->
                 runOnUiThread {
                     if (isListening) {
-                        tvOrbState.text = "জারভিস সক্রিয় • শুনছে..."
-                        tvOrbState.setTextColor(Color.parseColor("#FFD166"))
-                    } else {
-                        jarvisOrbView.resetVoiceLevel()
-                        tvOrbState.text = "জারভিস সক্রিয় • কথা বলতে অরব বা মাইক চাপুন"
-                        tvOrbState.setTextColor(Color.parseColor("#94A3B8"))
+                        setOrbState(OrbState.LISTENING)
+                    } else if (orbState == OrbState.LISTENING) {
+                        setOrbState(OrbState.IDLE)
+                    }
+                }
+            },
+            onSpeakingStateChanged = { speaking ->
+                runOnUiThread {
+                    cancelIdleTimer()
+                    if (speaking) {
+                        setOrbState(OrbState.SPEAKING)
+                    } else if (orbState == OrbState.SPEAKING) {
+                        setOrbState(OrbState.IDLE)
                     }
                 }
             }
         )
 
+        addMessage("হাই! কেমন আছো?", isUser = false)
+        setOrbState(OrbState.IDLE)
         updateStatusText()
         updateVoiceToggleIcon()
+        updateSendButton()
 
         val openSettings = View.OnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -112,9 +141,13 @@ class MainActivity : AppCompatActivity() {
         btnVoiceToggle.setOnClickListener {
             val next = !prefs.isTtsEnabled()
             prefs.setTtsEnabled(next)
-            if (!next) voiceManager.stopSpeaking()
+            if (!next) {
+                voiceManager.stopSpeaking()
+                cancelIdleTimer()
+                if (orbState == OrbState.SPEAKING) setOrbState(OrbState.IDLE)
+            }
             updateVoiceToggleIcon()
-            Toast.makeText(this, if (next) "ভয়েস আউটপুট চালু" else "ভয়েস আউটপুট মিউট", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (next) "ভয়েস আউটপুট চালু" else "ভয়েস আউটপুট মিউট", Toast.LENGTH_SHORT).show()
         }
 
         findViewById<ImageButton>(R.id.btnAdd).setOnClickListener {
@@ -131,13 +164,19 @@ class MainActivity : AppCompatActivity() {
         btnMic.setOnClickListener(triggerVoice)
         jarvisOrbView.setOnClickListener(triggerVoice)
 
+        btnSend.setOnClickListener { sendTypedMessage() }
+
+        etCommand.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateSendButton()
+            }
+        })
+
         etCommand.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEND) {
-                val cmd = etCommand.text.toString().trim()
-                if (cmd.isNotEmpty()) {
-                    etCommand.setText("")
-                    executeUserDirective(cmd)
-                }
+                sendTypedMessage()
                 true
             } else {
                 false
@@ -151,8 +190,136 @@ class MainActivity : AppCompatActivity() {
         updateVoiceToggleIcon()
     }
 
+    // ---------- UI হেল্পার ----------
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun sendTypedMessage() {
+        val cmd = etCommand.text.toString().trim()
+        if (cmd.isNotEmpty()) {
+            etCommand.setText("")
+            executeUserDirective(cmd)
+        }
+    }
+
+    private fun updateSendButton() {
+        val hasText = etCommand.text.toString().isNotBlank()
+        btnSend.visibility = if (hasText) View.VISIBLE else View.GONE
+        btnMic.visibility = if (hasText) View.GONE else View.VISIBLE
+    }
+
     private fun updateVoiceToggleIcon() {
         btnVoiceToggle.alpha = if (prefs.isTtsEnabled()) 1.0f else 0.4f
+    }
+
+    private fun setOrbState(state: OrbState) {
+        orbState = state
+        jarvisOrbView.setState(state)
+        miniWave.setState(state)
+        when (state) {
+            OrbState.IDLE -> {
+                tvOrbState.text = "জারভিস সক্রিয় • কথা বলতে অরব বা মাইক চাপুন"
+                tvOrbState.setTextColor(Color.parseColor("#9CA3AF"))
+            }
+            OrbState.LISTENING -> {
+                tvOrbState.text = "জারভিস সক্রিয় • শুনছে"
+                tvOrbState.setTextColor(Color.parseColor("#FFD166"))
+            }
+            OrbState.THINKING -> {
+                tvOrbState.text = "জারভিস ভাবছে..."
+                tvOrbState.setTextColor(Color.parseColor("#C4B5FD"))
+            }
+            OrbState.SPEAKING -> {
+                tvOrbState.text = "জারভিস বলছে..."
+                tvOrbState.setTextColor(Color.parseColor("#FFD166"))
+            }
+        }
+    }
+
+    private fun setStatus(dotColor: Int, label: String) {
+        val s = SpannableString("● $label")
+        s.setSpan(ForegroundColorSpan(dotColor), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        s.setSpan(ForegroundColorSpan(Color.parseColor("#A7B0BE")), 1, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tvStatus.text = s
+    }
+
+    private fun updateStatusText() {
+        when {
+            prefs.isKillSwitchEnabled() -> setStatus(Color.parseColor("#F87171"), "Kill-Switch Active")
+            JarvisAccessibilityService.instance == null -> setStatus(Color.parseColor("#FBBF24"), "Enable Accessibility")
+            else -> setStatus(Color.parseColor("#4ADE80"), "Active")
+        }
+    }
+
+    private fun addMessage(text: String, isUser: Boolean, isLog: Boolean = false) {
+        val tv = TextView(this)
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = dp(14)
+
+        if (isUser) {
+            lp.gravity = Gravity.END
+            lp.marginStart = dp(56)
+            tv.setBackgroundResource(R.drawable.bg_user_bubble)
+            tv.setPadding(dp(24), dp(14), dp(24), dp(14))
+            tv.textSize = 19f
+            tv.setTextColor(Color.WHITE)
+        } else {
+            lp.gravity = Gravity.START
+            lp.marginEnd = dp(16)
+            if (isLog) {
+                tv.textSize = 14f
+                tv.setTextColor(Color.parseColor("#B6BDCB"))
+            } else {
+                tv.textSize = 20f
+                tv.setTextColor(Color.WHITE)
+            }
+        }
+
+        tv.setLineSpacing(dp(4).toFloat(), 1f)
+        tv.text = text
+        tv.layoutParams = lp
+        chatContainer.addView(tv)
+
+        if (chatContainer.childCount > 60) {
+            chatContainer.removeViewAt(0)
+        }
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun appendLog(line: String) {
+        addMessage(line, isUser = false, isLog = true)
+    }
+
+    // ---------- ভয়েস অবস্থা ----------
+
+    private fun cancelIdleTimer() {
+        idleRunnable?.let { uiHandler.removeCallbacks(it) }
+        idleRunnable = null
+    }
+
+    private fun scheduleIdle(ms: Long) {
+        cancelIdleTimer()
+        val r = Runnable {
+            if (orbState == OrbState.SPEAKING) setOrbState(OrbState.IDLE)
+        }
+        idleRunnable = r
+        uiHandler.postDelayed(r, ms)
+    }
+
+    private fun speakReply(text: String) {
+        cancelIdleTimer()
+        setOrbState(OrbState.SPEAKING)
+        if (prefs.isTtsEnabled() && !prefs.isKillSwitchEnabled()) {
+            voiceManager.speak(text)
+            // TTS থেকে কোনো সাড়া না এলে অরব যেন আটকে না থাকে
+            scheduleIdle((text.length * 150L).coerceIn(4000L, 60000L))
+        } else {
+            // ভয়েস বন্ধ থাকলেও উত্তর দেওয়ার সময় অরব নড়বে
+            scheduleIdle((text.length * 45L).coerceIn(1200L, 7000L))
+        }
     }
 
     private fun startVoiceInputWithPermission() {
@@ -161,6 +328,7 @@ class MainActivity : AppCompatActivity() {
         ) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 101)
         } else {
+            cancelIdleTimer()
             voiceManager.stopSpeaking()
             voiceManager.startListening()
         }
@@ -177,29 +345,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateStatusText() {
-        when {
-            prefs.isKillSwitchEnabled() -> {
-                tvStatus.text = "● Kill-Switch Active"
-                tvStatus.setTextColor(Color.parseColor("#F87171"))
-            }
-            JarvisAccessibilityService.instance == null -> {
-                tvStatus.text = "● Enable Accessibility"
-                tvStatus.setTextColor(Color.parseColor("#FBBF24"))
-            }
-            else -> {
-                tvStatus.text = "● Active"
-                tvStatus.setTextColor(Color.parseColor("#4ADE80"))
-            }
-        }
-    }
-
-    private fun appendLog(line: String) {
-        tvResponse.append("\n\n$line")
-        chatScroll.post {
-            chatScroll.fullScroll(View.FOCUS_DOWN)
-        }
-    }
+    // ---------- কমান্ড চালানো ----------
 
     private fun executeUserDirective(userCommand: String) {
         if (prefs.isKillSwitchEnabled()) {
@@ -207,8 +353,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        appendLog("তুমি: $userCommand")
-        tvOrbState.text = "জারভিস ভাবছে..."
+        addMessage(userCommand, isUser = true)
+        cancelIdleTimer()
+        voiceManager.stopSpeaking()
+        setOrbState(OrbState.THINKING)
 
         lifecycleScope.launch {
             val acc = JarvisAccessibilityService.instance
@@ -216,9 +364,8 @@ class MainActivity : AppCompatActivity() {
             val notifText = JarvisNotificationService.getRecentNotifications()
 
             val decision = llmClient.decideAction(userCommand, screenText, notifText)
-            appendLog("জারভিস: ${decision.reply}")
-            tvOrbState.text = "জারভিস সক্রিয় • কথা বলতে অরব বা মাইক চাপুন"
-            voiceManager.speak(decision.reply)
+            addMessage(decision.reply, isUser = false)
+            speakReply(decision.reply)
 
             when (decision.action) {
                 "OPEN_APP" -> {
@@ -248,13 +395,17 @@ class MainActivity : AppCompatActivity() {
                     if (allowed) {
                         val file = File(path)
                         if (file.exists() && file.canRead()) {
-                            val content = try { file.readText().take(1500) } catch (e: Exception) { "পড়তে সমস্যা: ${e.message}" }
+                            val content = try {
+                                file.readText().take(1500)
+                            } catch (e: Exception) {
+                                "পড়তে সমস্যা: ${e.message}"
+                            }
                             appendLog("[File Content]\n$content")
                         } else {
-                            appendLog("[Error] ফাইলটি পাওয়া যায়নি বা পড়া যাচ্ছে না: $path")
+                            appendLog("[Error] ফাইলটি পাওয়া যায়নি বা পড়া যাচ্ছে না: $path")
                         }
                     } else {
-                        appendLog("[Denied] আপনি ফাইলটি পড়ার অনুমতি দেননি।")
+                        appendLog("[Denied] আপনি ফাইলটি পড়ার অনুমতি দেননি।")
                     }
                 }
 
@@ -275,6 +426,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        cancelIdleTimer()
         voiceManager.shutdown()
         super.onDestroy()
     }

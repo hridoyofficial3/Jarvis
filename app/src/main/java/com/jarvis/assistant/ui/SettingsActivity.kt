@@ -61,8 +61,8 @@ class SettingsActivity : AppCompatActivity() {
         btnAddApi.setOnClickListener {
             val key = etNewApiKey.text.toString().trim()
             val model = etNewModelName.text.toString().trim()
-            if (key.isEmpty() || model.isEmpty()) {
-                Toast.makeText(this, "API Key এবং Model Name দুটোই দিন", Toast.LENGTH_SHORT).show()
+            if (key.isEmpty()) {
+                Toast.makeText(this, "API Key দিন (Model Name ঐচ্ছিক)", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             prefs.addApiEntry(key, model)
@@ -126,7 +126,7 @@ class SettingsActivity : AppCompatActivity() {
             }
 
             val infoTv = TextView(this).apply {
-                text = "#${index + 1} $provider • ${entry.modelName}\nKey: $maskedKey"
+                text = "#${index + 1} $provider • ${entry.modelName.ifBlank { "Auto" }}\nKey: $maskedKey"
                 setTextColor(Color.parseColor("#E2E8F0"))
                 textSize = 13f
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
