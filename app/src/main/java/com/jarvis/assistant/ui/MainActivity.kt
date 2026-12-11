@@ -248,7 +248,8 @@ class MainActivity : AppCompatActivity() {
                     if (allowed) {
                         val file = File(path)
                         if (file.exists() && file.canRead()) {
-                            appendLog("[File Content]\n${file.readText().take(1500)}")
+                            val content = try { file.readText().take(1500) } catch (e: Exception) { "পড়তে সমস্যা: ${e.message}" }
+                            appendLog("[File Content]\n$content")
                         } else {
                             appendLog("[Error] ফাইলটি পাওয়া যায়নি বা পড়া যাচ্ছে না: $path")
                         }
