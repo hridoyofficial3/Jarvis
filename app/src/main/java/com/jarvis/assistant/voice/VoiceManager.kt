@@ -7,6 +7,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import com.jarvis.assistant.security.SecurePrefsManager
 import java.util.Locale
 
@@ -15,7 +16,8 @@ class VoiceManager(
     private val prefs: SecurePrefsManager,
     private val onSpeechResult: (String) -> Unit,
     private val onRmsChanged: ((Float) -> Unit)? = null,
-    private val onListeningStateChanged: ((Boolean) -> Unit)? = null
+    private val onListeningStateChanged: ((Boolean) -> Unit)? = null,
+    private val onSpeakingStateChanged: ((Boolean) -> Unit)? = null
 ) {
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
@@ -24,6 +26,28 @@ class VoiceManager(
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("bn", "BD")
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        onSpeakingStateChanged?.invoke(true)
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        onSpeakingStateChanged?.invoke(false)
+                    }
+
+                    @Suppress("OVERRIDE_DEPRECATION")
+                    override fun onError(utteranceId: String?) {
+                        onSpeakingStateChanged?.invoke(false)
+                    }
+
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        onSpeakingStateChanged?.invoke(false)
+                    }
+
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                        onSpeakingStateChanged?.invoke(false)
+                    }
+                })
             }
         }
     }
