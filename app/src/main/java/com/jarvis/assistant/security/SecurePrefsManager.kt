@@ -18,11 +18,24 @@ class SecurePrefsManager(context: Context) {
     private val sharedPreferences: SharedPreferences
 
     init {
+        sharedPreferences = try {
+            createEncrypted(context)
+        } catch (e: Exception) {
+            // Keystore/ডেটা করাপ্ট হলে পুরনো ফাইল মুছে নতুন করে বানানো হবে (ক্র্যাশ এড়াতে)
+            try {
+                context.deleteSharedPreferences("jarvis_secure_vault_v2")
+                createEncrypted(context)
+            } catch (e2: Exception) {
+                context.getSharedPreferences("jarvis_fallback_prefs", Context.MODE_PRIVATE)
+            }
+        }
+    }
+
+    private fun createEncrypted(context: Context): SharedPreferences {
         val masterKey = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
-
-        sharedPreferences = EncryptedSharedPreferences.create(
+        return EncryptedSharedPreferences.create(
             context,
             "jarvis_secure_vault_v2",
             masterKey,
