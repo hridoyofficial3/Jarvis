@@ -3,9 +3,9 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#06070B">
+    android:background="#000000">
 
-    <!-- ব্যাকগ্রাউন্ড ও ভয়েস-রিঅ্যাক্টিভ গোল্ডেন অরব -->
+    <!-- ডাইনামিক জেমিনি-স্টাইল ব্যাকগ্রাউন্ড + গোল্ডেন অরব + ভয়েস ওয়েভ -->
     <com.jarvis.assistant.ui.JarvisOrbView
         android:id="@+id/jarvisOrbView"
         android:layout_width="0dp"
@@ -15,7 +15,14 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- টপ নেভিগেশন বার -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/guideStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.635" />
+
+    <!-- টপ বার -->
     <LinearLayout
         android:id="@+id/topHeader"
         android:layout_width="0dp"
@@ -29,34 +36,47 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- বাম পাশের থ্রি-লাইন মেনু বাটন (Settings খুলবে) -->
         <ImageButton
             android:id="@+id/btnMenu"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
             android:background="@drawable/bg_circle_glass"
             android:contentDescription="Menu"
-            android:padding="11dp"
+            android:padding="14dp"
             android:scaleType="fitCenter"
-            android:src="@android:drawable/ic_menu_sort_by_size"
-            app:tint="#E2E8F0" />
+            android:src="@drawable/ic_menu"
+            app:tint="#F1F5F9" />
 
-        <!-- মাঝখানের টাইটেল ও স্ট্যাটাস -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="16dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/tvTitle"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="Jarvis v2.2"
-                android:textColor="#F8FAFC"
-                android:textSize="19sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="Jarvis v2.2"
+                    android:textColor="#FFFFFF"
+                    android:textSize="22sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="▾"
+                    android:textColor="#CBD5E1"
+                    android:textSize="16sp" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/tvStatus"
@@ -64,119 +84,125 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif"
                 android:text="● Active"
-                android:textColor="#4ADE80"
-                android:textSize="12sp" />
+                android:textColor="#A7B0BE"
+                android:textSize="15sp" />
         </LinearLayout>
 
-        <!-- ডান পাশের পিল-শেপ কন্ট্রোল (TTS টগল + Settings) -->
         <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
+            android:layout_height="52dp"
             android:background="@drawable/bg_pill_glass"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="6dp">
+            android:paddingHorizontal="8dp">
 
             <ImageButton
                 android:id="@+id/btnVoiceToggle"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Voice Output Toggle"
-                android:padding="8dp"
+                android:padding="11dp"
                 android:scaleType="fitCenter"
-                android:src="@android:drawable/ic_lock_silent_mode_off"
+                android:src="@drawable/ic_wave"
                 app:tint="#F8FAFC" />
 
             <View
                 android:layout_width="1dp"
-                android:layout_height="20dp"
+                android:layout_height="22dp"
                 android:layout_marginHorizontal="4dp"
-                android:background="#334155" />
+                android:background="#44FFFFFF" />
 
             <ImageButton
                 android:id="@+id/btnSettings"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="More Settings"
-                android:padding="8dp"
+                android:padding="10dp"
                 android:scaleType="fitCenter"
-                android:src="@android:drawable/ic_menu_more"
+                android:src="@drawable/ic_more"
                 app:tint="#F8FAFC" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- চ্যাট ও রেসপন্স অংশ -->
+    <!-- চ্যাট -->
     <ScrollView
         android:id="@+id/chatScroll"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:clipToPadding="false"
+        android:fadingEdgeLength="36dp"
         android:paddingHorizontal="20dp"
         android:paddingVertical="8dp"
-        app:layout_constraintBottom_toTopOf="@+id/tvOrbState"
+        android:requiresFadingEdge="vertical"
+        app:layout_constraintBottom_toTopOf="@+id/guideStatus"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/topHeader">
 
-        <TextView
-            android:id="@+id/tvResponse"
+        <LinearLayout
+            android:id="@+id/chatContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif"
-            android:lineSpacingExtra="5dp"
-            android:text="হাই! কেমন আছো?"
-            android:textColor="#E2E8F0"
-            android:textSize="17sp" />
+            android:orientation="vertical"
+            android:paddingBottom="12dp" />
     </ScrollView>
 
-    <!-- অরবের নিচের স্ট্যাটাস টেক্সট -->
+    <!-- স্ট্যাটাস টেক্সট + ছোট ওয়েভ -->
     <TextView
         android:id="@+id/tvOrbState"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="18dp"
         android:fontFamily="sans-serif"
-        android:text="জারভিস সক্রিয় • কথা বলতে অরব বা মাইক চাপুন"
-        android:textColor="#94A3B8"
-        android:textSize="13sp"
-        app:layout_constraintBottom_toTopOf="@+id/bottomInputBar"
+        android:text="জারভিস সক্রিয় • কথা বলতে অরব বা মাইক চাপুন"
+        android:textColor="#9CA3AF"
+        android:textSize="15sp"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/guideStatus" />
 
-    <!-- নিচের পিল-শেপ ইনপুট বার (+ বাটন, Ask Jarvis বক্স, গোল নীল মাইক বাটন) -->
+    <com.jarvis.assistant.ui.MiniWaveView
+        android:id="@+id/miniWave"
+        android:layout_width="260dp"
+        android:layout_height="46dp"
+        android:layout_marginTop="6dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/tvOrbState" />
+
+    <!-- নিচের ইনপুট বার -->
     <LinearLayout
         android:id="@+id/bottomInputBar"
         android:layout_width="0dp"
-        android:layout_height="58dp"
-        android:layout_marginHorizontal="18dp"
+        android:layout_height="72dp"
+        android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="18dp"
         android:background="@drawable/bg_pill_glass"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="10dp"
-        android:paddingEnd="8dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
         <ImageButton
             android:id="@+id/btnAdd"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:background="@drawable/bg_plus_circle"
             android:contentDescription="Quick Actions"
-            android:padding="7dp"
+            android:padding="13dp"
             android:scaleType="fitCenter"
-            android:src="@android:drawable/ic_input_add"
-            app:tint="#CBD5E1" />
+            android:src="@drawable/ic_plus"
+            app:tint="#E5E7EB" />
 
         <EditText
             android:id="@+id/etCommand"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginHorizontal="8dp"
+            android:layout_marginHorizontal="14dp"
             android:layout_weight="1"
             android:background="@null"
             android:fontFamily="sans-serif"
@@ -184,19 +210,36 @@
             android:imeOptions="actionSend"
             android:inputType="text"
             android:textColor="#FFFFFF"
-            android:textColorHint="#94A3B8"
-            android:textSize="16sp" />
+            android:textColorHint="#8B909E"
+            android:textSize="20sp" />
 
-        <ImageButton
-            android:id="@+id/btnMic"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="@drawable/bg_mic_cyan"
-            android:contentDescription="Voice Input"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            android:src="@android:drawable/ic_btn_speak_now"
-            app:tint="#FFFFFF" />
+        <FrameLayout
+            android:layout_width="54dp"
+            android:layout_height="54dp">
+
+            <ImageButton
+                android:id="@+id/btnMic"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_mic_cyan"
+                android:contentDescription="Voice Input"
+                android:padding="14dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_mic"
+                app:tint="#FFFFFF" />
+
+            <ImageButton
+                android:id="@+id/btnSend"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_mic_cyan"
+                android:contentDescription="Send"
+                android:padding="14dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_send"
+                android:visibility="gone"
+                app:tint="#FFFFFF" />
+        </FrameLayout>
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

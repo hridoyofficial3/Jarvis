@@ -186,7 +186,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif"
-                android:text="শুধু API Key ও Model Name দিন—URL অটো ডিটেক্ট হবে। প্রথমটি কাজ না করলে পরেরটিতে অটো সুইচ করবে।"
+                android:text="শুধু API Key দিলেই চলবে—URL ও চালু মডেল অটো ডিটেক্ট হবে। চাইলে Model Name নিজে দিতে পারেন। প্রথমটি কাজ না করলে পরেরটিতে অটো সুইচ করবে।"
                 android:textColor="#94A3B8"
                 android:textSize="12sp" />
 
@@ -211,7 +211,7 @@
                 android:layout_marginTop="10dp"
                 android:background="#1E293B"
                 android:fontFamily="sans-serif"
-                android:hint="Model Name (e.g. llama-3.1-8b-instant)"
+                android:hint="Model Name (ঐচ্ছিক — ফাঁকা রাখলে অটো)"
                 android:inputType="text"
                 android:paddingHorizontal="12dp"
                 android:textColor="#FFFFFF"
